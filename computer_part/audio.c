@@ -16,6 +16,8 @@
 #define SINK_INPUTS_N 16
 #define OPERATIONS_N 16
 
+// #define CONTROL_FROM_STDIN 1
+
 enum
 {
     COMMAND_INCORRECT           = 0,
@@ -189,6 +191,8 @@ void* stdinInputThread(void* arg)
 {
     OperationState* operationState = (OperationState*)arg;
     assert(operationState);
+    
+    sem_post(operationState->waitForDeviceThread);
 
     int running = 1;
     char actionChar = '\0';
@@ -209,7 +213,7 @@ void* stdinInputThread(void* arg)
             else if (actionChar == '4') { command.deviceInput = ACTION_SET24; }
             else if (actionChar == '9') { command.deviceInput = ACTION_SET29; }
             else if (actionChar == '\n') { continue; }
-            else if (actionChar == 'q') { return NULL; }
+            else if (actionChar == 'q') { command.type = COMMAND_SHUT_DOWN; running = false;}
             
             printf("got '%c', ", actionChar);
             printf("Sending action: ");
@@ -330,7 +334,11 @@ bool initInputThread(pthread_t* thread, OperationState* operationState, uint32_t
     }
     
 
+    #ifndef CONTROL_FROM_STDIN
     if (pthread_create(thread, NULL, inputThread, (void*)operationState) != 0)
+    #else
+    if (pthread_create(thread, NULL, stdinInputThread, (void*)operationState) != 0)
+    #endif
     {
         printf("Failed to create input thread\n");
     }
@@ -552,45 +560,37 @@ void setVolume(pa_cvolume* cvolume, int action)
             break;
         }
     }
-    
+
+    const pa_volume_t oldVolume = pa_cvolume_avg(cvolume);
+    pa_cvolume* result = NULL;
     switch(action)
     {
         case ACTION_INC5:
         case ACTION_INC1:
         {
-            pa_cvolume_inc(cvolume, PA_VOLUME_NORM * factor);
+            result = pa_cvolume_inc_clamp(cvolume, PA_VOLUME_NORM * factor, PA_VOLUME_NORM);
         }
         break;
         case ACTION_DEC5:
         case ACTION_DEC1:
         {
-            pa_cvolume_dec(cvolume, PA_VOLUME_NORM * -factor);
+            result = pa_cvolume_dec(cvolume, PA_VOLUME_NORM * -factor);
         }
         break;
         case ACTION_SET24:
         case ACTION_SET29:
         {
-            pa_cvolume_set(cvolume, cvolume->channels, PA_VOLUME_NORM * factor);
+            // TODO: It seems to set volume to someting weird like 23.9999. Try to make it 24.
+            result = pa_cvolume_set(cvolume, cvolume->channels, PA_VOLUME_NORM * factor);
         }
         break;
     }
 
-    const pa_volume_t oldVolume = pa_cvolume_avg(cvolume);
-    // if ((action & (ACTION_INC5 | ACTION_DEC5 | ACTION_INC1 | ACTION_DEC1)) != 0)
-    // {
-    //     if (factor > 0.0)
-    //     {
-    //         pa_cvolume_inc(cvolume, PA_VOLUME_NORM * factor);
-    //     }
-    //     else
-    //     {
-    //         pa_cvolume_dec(cvolume, PA_VOLUME_NORM * -factor);
-    //     }
-    // }
-    // else if ((action & (ACTION_SET24 | ACTION_SET29)) != 0)
-    // {
-    //     pa_cvolume_set(cvolume, cvolume->channels, PA_VOLUME_NORM * factor);
-    // }
+    if (!result)
+    {
+        printf("[audio.c] Failed to set volume\n");
+        return;
+    }
 
     float oldVolumePercent = (double)oldVolume / PA_VOLUME_NORM * 100.0;
     float newVolumePercent = (double)pa_cvolume_avg(cvolume) / PA_VOLUME_NORM * 100.0;

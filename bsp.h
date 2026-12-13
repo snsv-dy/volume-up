@@ -17,8 +17,8 @@
 // [x]  6 ( 4)         35 [ ]
 // [ ]  7 ( 5)    (28) 34 [ ]
 // [ ]  8 gnd      gnd 33 [ ]
-// [ ]  9 ( 6)    (27) 32 [ ]
-// [ ] 10 ( 7)    (26) 31 [ ]
+// [x]  9 ( 6)    (27) 32 [ ]
+// [x] 10 ( 7)    (26) 31 [ ]
 // [x] 11 ( 8)     run 30 [ ]
 // [x] 12 ( 9)    (22) 29 [ ]
 // [ ] 13 gnd      gnd 28 [ ]
@@ -31,8 +31,11 @@
 // [ ] 20 (15)    (16) 21 [x]
 
 
-#define VOL_UP_BUTTON 0
-#define VOL_DN_BUTTON 1
+#define VOL_UP_BUTTON 1
+#define VOL_DN_BUTTON 0
+
+#define ENCODER_2_UP 6
+#define ENCODER_2_DN 7
 
 // #define VOL_UP_LED 2
 #define CHANGE_FUNC_BUTTON 2
@@ -70,6 +73,7 @@ typedef struct
 } LcdState;
 
 void bspInit();
+void encoderFunctionCallback(uint gpio, uint32_t event_mask);
 void button_callback(uint gpio, uint32_t event_mask);
 void gpioHandler(uint gpio, uint32_t event_mask);
 bool isVolumeUp();
@@ -80,7 +84,7 @@ uint8_t getAction();
 
 void setVolumeValue(uint8_t value);
 
-uint8_t getState();
+// uint8_t getState();
 void bspTask();
 
 #endif

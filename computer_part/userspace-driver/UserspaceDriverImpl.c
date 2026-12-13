@@ -58,7 +58,10 @@ void enableSigusr1()
 }
 
 #define DEVPATH_STATIC_LEN 128
-static char devpath[DEVPATH_STATIC_LEN] = "/dev/skel0";
+static char devpaths[][DEVPATH_STATIC_LEN] = {
+    "/dev/skel0",
+    "/dev/skel1"
+};
 
 void shutdownThreads(ProgramState* programState, bool fromRead, bool fromWrite)
 {
@@ -241,7 +244,12 @@ static ProgramState programState = {0};
 // 
 int driverInit(ActionCallback callback, void* userData, sem_t* closing, sem_t* deviceReady)
 {
-    programState.file = open(devpath, O_RDWR | O_CLOEXEC);
+    programState.file = -1;
+    for (int i = 0; programState.file == -1 && i < sizeof(devpaths) / DEVPATH_STATIC_LEN; i++)
+    {
+        programState.file = open(devpaths[i], O_RDWR | O_CLOEXEC);
+    }
+
     if (programState.file == -1)
     {
         perror("[init] fopen /dev/volumeknob");
@@ -436,9 +444,9 @@ int main(int argc, char **argv)
             exit(1);
         }
 
-        memcpy(devpath, argv[1], devpathLen + 1);
+        memcpy(devpaths[0], argv[1], devpathLen + 1);
     }
-    printf("[main] using device %s\n", devpath);
+    printf("[main] using device %s\n", devpaths[0]);
     
     if (driverInit(printingCallback, NULL, &closing, &waitForDeviceThread))
     {

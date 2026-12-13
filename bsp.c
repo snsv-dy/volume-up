@@ -64,31 +64,44 @@ bool periodicCheck(repeating_timer_t *rt)
 
 // }
 
-void encoderFunctionCallback();
+gpio_irq_callback_t gpioHandlers[] = {
+    button_callback,
+    button_callback,
+    encoderFunctionCallback,
+    NULL,
+    NULL,
+    NULL,
+    button_callback,
+    button_callback
+};
+
 void gpioHandler(uint gpio, uint32_t event_mask)
 {
     // printf("gpioHandler: %d, 0x%x\n", gpio, event_mask);
-    
-    if (
-           (gpio == VOL_UP_BUTTON || gpio == VOL_DN_BUTTON) 
-        && (event_mask & (GPIO_IRQ_EDGE_FALL | GPIO_IRQ_EDGE_RISE))
-    )
+    if (gpio < sizeof(gpioHandlers) / sizeof(gpio_irq_callback_t) && gpioHandlers[gpio] != NULL)
     {
-        button_callback(gpio, event_mask);
-        return;
+        gpioHandlers[gpio](gpio, event_mask);
     }
-    else if (gpio == CHANGE_FUNC_BUTTON && event_mask & GPIO_IRQ_EDGE_FALL)
-    {
-        encoderFunctionCallback();
-        return;
-    } 
+    // if (
+    //        (gpio == VOL_UP_BUTTON || gpio == VOL_DN_BUTTON) 
+    //     && (event_mask & (GPIO_IRQ_EDGE_FALL | GPIO_IRQ_EDGE_RISE))
+    // )
+    // {
+    //     button_callback(gpio, event_mask);
+    //     return;
+    // }
+    // else if (gpio == CHANGE_FUNC_BUTTON && event_mask & GPIO_IRQ_EDGE_FALL)
+    // {
+    //     encoderFunctionCallback();
+    //     return;
+    // } 
 }
 
 static uint8_t __encoderFunction = INC5;
 static int __functionChanged = 1;
 // RAW IRQ handler!
 // void encoderFunctionCallback(uint gpio, uint32_t event_mask)
-void encoderFunctionCallback()
+void encoderFunctionCallback(uint gpio, uint32_t event_mask)
 {
     // printf("encoderFunctionCallback\n");
     // if (gpio_get_irq_event_mask(CHANGE_FUNC_BUTTON) & GPIO_IRQ_EDGE_FALL)
@@ -122,8 +135,8 @@ void encoderFunctionCallback()
 // inc1
 // inc5
 // set
-static uint8_t volumeEncoderState = ENCODER_INIT;
-uint8_t getState() {return volumeEncoderState;}
+static uint8_t x5EncoderState = ENCODER_INIT;
+static uint8_t x1EncoderState = ENCODER_INIT;
 #define ENCODER 1
 void button_callback(uint gpio, uint32_t event_mask)
 {
@@ -132,6 +145,20 @@ void button_callback(uint gpio, uint32_t event_mask)
     // {
     //     return;
     // }
+    uint8_t* currentEncoder = NULL;
+    uint8_t gpios[2];
+    if (gpio == VOL_UP_BUTTON || gpio == VOL_DN_BUTTON)
+    {
+        currentEncoder = &x5EncoderState;
+        gpios[0] = VOL_UP_BUTTON;
+        gpios[1] = VOL_DN_BUTTON;
+    }
+    else if (gpio == ENCODER_2_UP || gpio == ENCODER_2_DN)
+    {
+        currentEncoder = &x1EncoderState;
+        gpios[0] = ENCODER_2_UP;
+        gpios[1] = ENCODER_2_DN;
+    }
 
     static const uint8_t functionDirMap[][2] = {
         {ACTION_INCORRECT, ACTION_INCORRECT}, // INCORRECT
@@ -144,8 +171,8 @@ void button_callback(uint gpio, uint32_t event_mask)
     };
 
     #ifdef ENCODER
-    uint8_t nextState = processEncoder(volumeEncoderState, gpio_get(VOL_UP_BUTTON), gpio_get(VOL_DN_BUTTON));
-    // printf("[%2d, %2d] %x -> %x", !gpio_get(VOL_UP_BUTTON), !gpio_get(VOL_DN_BUTTON), volumeEncoderState, nextState);
+    uint8_t nextState = processEncoder(*currentEncoder, gpio_get(gpios[0]), gpio_get(gpios[1]));
+    // printf("[%2d, %2d] %x -> %x", !gpio_get(VOL_UP_BUTTON), !gpio_get(VOL_DN_BUTTON), x5EncoderState, nextState);
 
     if ((nextState & DIR_CW) != 0)
     {
@@ -160,8 +187,9 @@ void button_callback(uint gpio, uint32_t event_mask)
         printf(", volDn");
     }
     printf("\n");
-    volumeEncoderState = nextState;
+    *currentEncoder = nextState;
 
+    uint8_t encoderFunction = currentEncoder == &x5EncoderState ? INC5 : INC1;
     if (__actionAvailable)
     {
         uint8_t index = 0;
@@ -169,26 +197,26 @@ void button_callback(uint gpio, uint32_t event_mask)
         {
             index = 1;
         }
-        __emittedAction = functionDirMap[__encoderFunction][index];
+        __emittedAction = functionDirMap[encoderFunction][index];
 
         printf("index: %d, DIR_: %x\n", index, (nextState & (DIR_CCW | DIR_CW)));
     }
 
 
-    // Pamiętaj, że przyciski mają pull-upy.
-    if (!gpio_get(VOL_UP_BUTTON))
-    // if (gpio == VOL_UP_BUTTON)
-    {
-        // gpio_put(VOL_UP_LED, 1);
-        ledsLit[0] = 1;
-    }
+    // // Pamiętaj, że przyciski mają pull-upy.
+    // if (!gpio_get(VOL_UP_BUTTON))
+    // // if (gpio == VOL_UP_BUTTON)
+    // {
+    //     // gpio_put(VOL_UP_LED, 1);
+    //     ledsLit[0] = 1;
+    // }
 
-    if (!gpio_get(VOL_DN_BUTTON))
-    // if (gpio == VOL_DN_BUTTON)
-    {
-        // gpio_put(VOL_DN_LED, 1);
-        ledsLit[1] = 1;
-    }
+    // if (!gpio_get(VOL_DN_BUTTON))
+    // // if (gpio == VOL_DN_BUTTON)
+    // {
+    //     // gpio_put(VOL_DN_LED, 1);
+    //     ledsLit[1] = 1;
+    // }
 
     // if (!gpio_get(VOL_UP_BUTTON) && !gpio_get(VOL_DN_BUTTON))
     // {
@@ -397,15 +425,45 @@ void setVolumeValue(uint8_t value)
 
 static LcdState __globalLcdState = {0};
 
+void initEncoderInput(int gpioN)
+{
+    gpio_init(gpioN);
+    gpio_set_input_enabled(gpioN, true);
+    gpio_set_pulls(gpioN, true, false);
+    gpio_set_dir(gpioN, false);
+    gpio_set_irq_enabled(gpioN, GPIO_IRQ_EDGE_FALL | GPIO_IRQ_EDGE_RISE, true);
+}
 
 void bspInit()
 {
+    // To nie przetestowane jeszcze.
+    gpio_set_irq_callback(&gpioHandler);
+
+
+    gpio_init(VOL_UP_BUTTON);
+    gpio_set_input_enabled(VOL_UP_BUTTON, true);
+    gpio_set_pulls(VOL_UP_BUTTON, true, false);
+    gpio_set_dir(VOL_UP_BUTTON, false);
+    gpio_set_irq_enabled(VOL_UP_BUTTON, GPIO_IRQ_EDGE_FALL | GPIO_IRQ_EDGE_RISE, true);
+    // gpio_set_irq_enabled_with_callback(VOL_UP_BUTTON, GPIO_IRQ_EDGE_FALL | GPIO_IRQ_EDGE_RISE, true, &gpioHandler);
+    // gpio_set_irq_enabled_with_callback(VOL_UP_BUTTON, GPIO_IRQ_LEVEL_LOW, true, &gpioHandler);
+
+    gpio_init(VOL_DN_BUTTON);
+    gpio_set_input_enabled(VOL_DN_BUTTON, true);
+    gpio_set_pulls(VOL_DN_BUTTON, true, false);
+    gpio_set_dir(VOL_DN_BUTTON, false);
+    gpio_set_irq_enabled(VOL_DN_BUTTON, GPIO_IRQ_EDGE_FALL | GPIO_IRQ_EDGE_RISE, true);
+    // gpio_set_irq_enabled_with_callback(VOL_DN_BUTTON, GPIO_IRQ_EDGE_FALL | GPIO_IRQ_EDGE_RISE, true, &gpioHandler);
+    // gpio_set_irq_enabled_with_callback(VOL_DN_BUTTON, GPIO_IRQ_LEVEL_LOW, true, &gpioHandler);
+    initEncoderInput(ENCODER_2_UP);
+    initEncoderInput(ENCODER_2_DN);
     // Tymczasowy przycisk do zmieniania funkcji enkodera.
     gpio_init(CHANGE_FUNC_BUTTON);
     gpio_set_input_enabled(CHANGE_FUNC_BUTTON, true);
     gpio_set_pulls(CHANGE_FUNC_BUTTON, true, false);
     gpio_set_dir(CHANGE_FUNC_BUTTON, false);
-    gpio_set_irq_enabled_with_callback(CHANGE_FUNC_BUTTON, GPIO_IRQ_EDGE_FALL, true, &gpioHandler);
+    gpio_set_irq_enabled(CHANGE_FUNC_BUTTON, GPIO_IRQ_EDGE_FALL, true);
+    // gpio_set_irq_enabled_with_callback(CHANGE_FUNC_BUTTON, GPIO_IRQ_EDGE_FALL, true, &gpioHandler);
     // gpio_add_raw_irq_handler(CHANGE_FUNC_BUTTON, &encoderFunctionCallback);
 
     if (!add_repeating_timer_ms(100, periodicCheck, NULL, &periodicCheckTimer))

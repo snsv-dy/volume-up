@@ -198,14 +198,16 @@ Legenda:
 // [x] 3. wysyłanie po interrupcie, (zostało wywołać volumeChanged w odpowiednim miejscu audio.c).
 //        3.1 Adapt write in usb_skel (danymi będzie poziom głośności)
 // [x] 4. Przetestowanie audio.c odpalane z udeva
-// --> 5. Budowanie na docelowym systemie + instalowanie i uruchamianie
+// [x? 5. (Działa, ale nie automatycznie) Budowanie na docelowym systemie + instalowanie i uruchamianie
+           5.1. Zostało uruchamianie modułu wraz z systemem + budowanie po aktualizacji.
 //     x. gui do odpalania skryptów (parsowanie basha?)
 // [x? 6. Przetestowanie, czy aby na pewno działa. (Nie rozwali komputera)
 //     7. Program się nie zamyka przy ctrl+c
+// --> 8. 2 impulsatory
+//     -. 
+//     -. Drugi interfejs USB hid, dla przycisków play/pause, mute.
+//     -. Wyświetlanie głośności na 7segmentowym ekranie
 // Kolejnie:
-// 1. Moduł uruchamia/komunikuje się z audio.c
-// 2. Wysyła żądania od urządzenia
-// 3. Odbiera dane od audio.c i przesyła do urządzenia.
 // Ostatecznie:
 // 1. Hotplug
 // 2. Sink inputy itp
